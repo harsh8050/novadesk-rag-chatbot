@@ -1,0 +1,89 @@
+{
+  "name": "NovaDesk - Chat webhook",
+  "nodes": [
+    {
+      "id": "8082d2fb-0c28-5c1e-bdc9-5b8ccf5d0338",
+      "name": "Incoming question",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "novadesk-chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "ab322bd9-3650-5abb-8894-507e99adca19"
+    },
+    {
+      "id": "200409d4-9792-58a4-80c0-335f54215ee0",
+      "name": "Ask NovaDesk",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NOVADESK_API_URL }}/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $json.body.message, conversation_id: $json.body.conversation_id ?? null, channel: $json.body.channel ?? 'n8n' }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "dd70138e-6a19-5aa8-b1d1-bfeaf5aec1db",
+      "name": "Respond with answer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ answer: $json.answer, kind: $json.kind, sources: $json.sources.map(s => s.title + ' / ' + s.section), handoff_offered: $json.handoff_offered, conversation_id: $json.conversation_id }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Incoming question": {
+      "main": [
+        [
+          {
+            "node": "Ask NovaDesk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask NovaDesk": {
+      "main": [
+        [
+          {
+            "node": "Respond with answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

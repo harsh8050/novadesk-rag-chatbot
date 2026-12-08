@@ -1,0 +1,193 @@
+{
+  "name": "NovaDesk - Support handoff",
+  "nodes": [
+    {
+      "id": "853bf2b6-0150-5d07-9ab2-37dad649134b",
+      "name": "NovaDesk handoff",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "novadesk-support-handoff",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "3da3efa0-50ce-5540-a1d2-4179c8c2240e"
+    },
+    {
+      "id": "2872d31b-321d-54a1-a13d-775d2e24552a",
+      "name": "Valid secret?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "7b883050-4589-590f-a890-d6cfcfb8fa9a",
+              "leftValue": "={{ $json.headers['x-novadesk-secret'] ?? '' }}",
+              "rightValue": "={{ $env.NOVADESK_WEBHOOK_SECRET ?? '' }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3dc91011-d93c-5aa9-9023-97ac9e29cc03",
+      "name": "Alert #support on Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: ':sos: *Support handoff* from ' + $('NovaDesk handoff').item.json.body.customer.name + ' <' + $('NovaDesk handoff').item.json.body.customer.email + '> | Question: ' + $('NovaDesk handoff').item.json.body.question + ($('NovaDesk handoff').item.json.body.note ? ' | Note: ' + $('NovaDesk handoff').item.json.body.note : '') + ' | ID ' + $('NovaDesk handoff').item.json.body.handoff_id }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "f5a5805c-928d-5246-a638-705fa6c26bcc",
+      "name": "Email support inbox",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_FROM_EMAIL ?? 'assistant@novadesk.example' }}",
+        "toEmail": "={{ $env.SUPPORT_INBOX_EMAIL ?? 'support@novadesk.example' }}",
+        "subject": "=NovaDesk handoff: {{ $('NovaDesk handoff').item.json.body.question.slice(0, 80) }}",
+        "emailFormat": "text",
+        "text": "=Customer: {{ $('NovaDesk handoff').item.json.body.customer.name }} <{{ $('NovaDesk handoff').item.json.body.customer.email }}>\nQuestion: {{ $('NovaDesk handoff').item.json.body.question }}\nNote: {{ $('NovaDesk handoff').item.json.body.note || '-' }}\n\nTranscript:\n{{ $('NovaDesk handoff').item.json.body.transcript.map(m => m.role + ': ' + m.content).join('\\n') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "novadesk-smtp",
+          "name": "NovaDesk SMTP"
+        }
+      }
+    },
+    {
+      "id": "6bccadcd-e689-5683-96e9-565d8502ec0a",
+      "name": "Respond: accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, handoff_id: $('NovaDesk handoff').item.json.body.handoff_id }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "5fa4bbbf-fbba-5bbd-b667-7c09871f1080",
+      "name": "Respond: unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        420
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: 'invalid secret' }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    }
+  ],
+  "connections": {
+    "NovaDesk handoff": {
+      "main": [
+        [
+          {
+            "node": "Valid secret?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid secret?": {
+      "main": [
+        [
+          {
+            "node": "Alert #support on Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert #support on Slack": {
+      "main": [
+        [
+          {
+            "node": "Email support inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email support inbox": {
+      "main": [
+        [
+          {
+            "node": "Respond: accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
